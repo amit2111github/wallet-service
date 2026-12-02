@@ -1,4 +1,8 @@
-const { config } = require('./config')
+const { loadEnvFileIfPresent } = require('./load-env')
+
+loadEnvFileIfPresent()
+
+const { loadConfig } = require('./config')
 const { createPool } = require('./db/pool')
 const { runMigrations } = require('./db/migrate')
 const { createApp } = require('./app')
@@ -21,6 +25,7 @@ const registerShutdown = ({ server, pool }) => {
 }
 
 const start = async () => {
+  const config = loadConfig()
   const pool = createPool({ connectionString: config.databaseUrl, max: config.dbPoolMax })
   await runMigrations(pool)
   const server = createApp({ pool }).listen(config.port, () => {

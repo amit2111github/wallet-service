@@ -2,6 +2,32 @@
 
 A small wallet service in Node.js, Express and PostgreSQL. Accounts hold a balance in **integer paise** (`BIGINT`, never floats). It supports creating accounts, deposits, transfers and balance reads. Every money movement is written to an append-only ledger. Deposits and transfers accept an `Idempotency-Key` header, so a retried request never moves money twice.
 
+## Before you start: create a `.env` file
+
+All database credentials come from a `.env` file in the project root. There are no default passwords in the code or the compose file. Create it once from the template and fill in your own values:
+
+```bash
+cp .env.example .env
+```
+
+The template has no values. Open `.env` and fill in `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB`. The rest are optional and fall back to their defaults when left blank.
+
+> **Hint:** generate a strong password with `openssl rand -hex 16`.
+>
+> Postgres applies these credentials **only when its data volume is first created**. If you change them later, recreate the volume with `docker compose down -v`. This deletes all data.
+
+`.env` is git-ignored; never commit it. If it is missing, `docker compose` stops with `POSTGRES_PASSWORD is not set - copy .env.example to .env`.
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `POSTGRES_USER` | yes | none | Database user, e.g. `wallet` |
+| `POSTGRES_PASSWORD` | yes | none | Database password. Use `openssl rand -hex 16`. |
+| `POSTGRES_DB` | yes | none | App database, e.g. `wallet`. Tests use `<POSTGRES_DB>_test`. |
+| `POSTGRES_HOST_PORT` | no | `5433` | Host port for Postgres (bound to `127.0.0.1` only) |
+| `API_PORT` | no | `3000` | Host port for the API |
+| `LOG_LEVEL` | no | `info` | `info`, `error` or `silent` |
+| `DB_POOL_MAX` | no | `10` | Max database connections |
+
 ## Quick start
 
 ```bash
@@ -13,7 +39,7 @@ docker compose up
 
 Migrations run on startup. Data lives in the `pgdata` Docker volume, so it survives restarts and `docker compose down`. Only `docker compose down -v` deletes it.
 
-Postgres is published on host port **5433** so it does not clash with a local Postgres on 5432.
+Postgres is published on `127.0.0.1:5433` only. You can reach it from your own machine, but not from the network. Port 5433 avoids a clash with a local Postgres on 5432.
 
 ## Run the tests
 
@@ -21,9 +47,9 @@ Postgres is published on host port **5433** so it does not clash with a local Po
 docker compose run --rm test
 ```
 
-This builds the test image, waits for Postgres and runs the Jest suite against a real database called `wallet_test`. The suite creates that database if it does not exist, so it never touches the app's data.
+This builds the test image, waits for Postgres and runs the Jest suite against a real database called `<POSTGRES_DB>_test`. The suite creates that database if it does not exist, so it never touches the app's data.
 
-To run the tests on your machine instead (Node 20+):
+To run the tests on your machine instead (Node 20.12+). `npm test` and `npm start` read `.env` automatically:
 
 ```bash
 docker compose up -d db
@@ -69,12 +95,15 @@ curl localhost:3000/accounts/1
 
 ```text
 src/
-  server.js                 start-up: migrations, listen, graceful shutdown
+  server.js                 start-up: load .env, migrations, listen, graceful shutdown
+  load-env.js               reads .env when running outside Docker
+  config.js                 port, pool size and database URL from the environment
   app.js                    Express app wiring (takes the db pool, so tests inject their own)
   routes/                   thin HTTP handlers: read the request, call a service, send the response
   services/                 business rules: deposits, transfers, idempotency, response mappers
   validators/               request validation
   db/
+    database-url.js         builds the connection URL from POSTGRES_* variables
     pool.js                 pg pool (BIGINT parsed to number)
     transaction.js          withTransaction helper
     migrate.js              migration runner (advisory-locked)

@@ -1,3 +1,5 @@
+const { buildDatabaseUrl, appDatabaseName } = require('./db/database-url')
+
 const readPositiveInt = ({ name, fallback }) => {
   const raw = process.env[name]
   if (raw === undefined || raw === '') return fallback
@@ -6,10 +8,10 @@ const readPositiveInt = ({ name, fallback }) => {
   return parsed
 }
 
-const config = {
+const loadConfig = () => ({
   port: readPositiveInt({ name: 'PORT', fallback: 3000 }),
-  databaseUrl: process.env.DATABASE_URL || 'postgres://wallet:wallet@localhost:5433/wallet',
+  databaseUrl: buildDatabaseUrl({ database: appDatabaseName() }),
   dbPoolMax: readPositiveInt({ name: 'DB_POOL_MAX', fallback: 10 })
-}
+})
 
-module.exports = { config }
+module.exports = { loadConfig }

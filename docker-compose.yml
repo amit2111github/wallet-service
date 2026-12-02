@@ -1,16 +1,26 @@
+# All credentials come from .env (copy .env.example). Compose stops with an error if one is missing.
+x-db-credentials: &db-credentials
+  POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is not set - copy .env.example to .env}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set - copy .env.example to .env}
+  POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is not set - copy .env.example to .env}
+
+x-db-connection: &db-connection
+  <<: *db-credentials
+  DB_HOST: db
+  DB_PORT: 5432
+
 services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: wallet
-      POSTGRES_PASSWORD: wallet
-      POSTGRES_DB: wallet
+      <<: *db-credentials
     ports:
-      - "5433:5432"
+      # Bound to localhost only: reachable from this machine, not from the network.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U wallet -d wallet"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -20,24 +30,25 @@ services:
       context: .
       target: runtime
     environment:
+      <<: *db-connection
       PORT: 3000
-      DATABASE_URL: postgres://wallet:wallet@db:5432/wallet
-      LOG_LEVEL: info
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
     ports:
-      - "3000:3000"
+      - "${API_PORT:-3000}:3000"
     depends_on:
       db:
         condition: service_healthy
     restart: unless-stopped
 
-  # Only started by `docker compose run --rm test`. Uses its own database (wallet_test).
+  # Only started by `docker compose run --rm test`. Uses its own database (<POSTGRES_DB>_test).
   test:
     build:
       context: .
       target: test
     profiles: ["test"]
     environment:
-      TEST_DATABASE_URL: postgres://wallet:wallet@db:5432/wallet_test
+      <<: *db-connection
       LOG_LEVEL: silent
     command: ["npm", "test"]
     depends_on:
